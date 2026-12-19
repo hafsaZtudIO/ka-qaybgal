@@ -1,0 +1,43 @@
+{
+  "name": "ka-qaybgal",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:web": "vite --host 127.0.0.1 --configLoader native",
+    "build": "tsc -b && tsc -p tsconfig.server.json && vite build --configLoader native",
+    "start": "node build/server/index.js",
+    "test": "tsc -p tsconfig.server.json && node --test --test-isolation=none build/server/store.test.js",
+    "check": "tsc -b && tsc -p tsconfig.server.json --noEmit",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "express": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "helmet": "^9.0.0",
+    "express-rate-limit": "^8.7.6",
+    "lucide-react": "^1.94.0",
+    "dotenv": "^18.0.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.97.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.3",
+    "@types/express": "^5.0.6",
+    "@types/qrcode": "^1.5.6",
+    "tsx": "^4.23.16"
+  },
+  "description": "Ka Qaybgal \u2014 bilingual campus events, capacity-aware registration, waitlists, and QR check-in.",
+  "author": "Hafsa Saleban",
+  "engines": {
+    "node": ">=24.9.0"
+  }
+}
