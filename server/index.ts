@@ -4,8 +4,8 @@ import { dirname, resolve } from 'node:path'
 import { createApp } from './app.js'
 import { EventStore } from './store.js'
 
-const demo = process.env.DEMO_MODE !== 'false'
-const adminToken = process.env.ADMIN_TOKEN || (demo ? 'kaqaybgal-demo' : '')
+const demo = false
+const adminToken = process.env.ADMIN_TOKEN || ''
 if (!demo && adminToken.length < 32) throw new Error('Set a unique ADMIN_TOKEN of at least 32 characters before disabling DEMO_MODE.')
 const port = Number(process.env.PORT || 3002)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port.')
@@ -14,7 +14,6 @@ if (!publicUrl || !/^https?:\/\//.test(publicUrl)) throw new Error('Set PUBLIC_U
 const databasePath = resolve(process.env.DATABASE_PATH || 'data/ka-qaybgal.sqlite')
 mkdirSync(dirname(databasePath), { recursive: true })
 const store = new EventStore(databasePath)
-if (demo) store.seed()
 const app = createApp(store, { adminToken, demo, publicUrl })
 const server = app.listen(port, process.env.HOST || '127.0.0.1', () => {
   console.log(`Ka Qaybgal API: http://127.0.0.1:${port}`)

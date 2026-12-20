@@ -64,21 +64,43 @@ test('D1 rejects duplicates, renews cancelled tokens, and prevents repeated or w
     await assert.rejects(()=>store.register(event.id,{name:'Real',email:'real@gmail.com'}),{code:'DEMO_EMAIL'})
   }finally{db.close()}
 })
-test('Worker serves assets, protects organizer routes, seeds once, and creates usable QR tickets',async()=>{
-  const db=new Database(),env={DB:db,DEMO_MODE:'true',ADMIN_TOKEN:'test-admin',PUBLIC_URL:'https://example.com'}
-  const call=(path,method='GET',data,auth=false)=>worker.fetch(new Request('https://example.com'+path,{method,headers:{...(auth?{Authorization:'Bearer test-admin'}:{}),'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})}),env)
+test('Live Worker protects organizer access, accepts real addresses, and issues QR tickets',async()=>{
+  const db=new Database(),env={DB:db,OWNER_EMAIL:'owner@host.test',PUBLIC_URL:'https://example.com'}
+  const call=(path,method='GET',data,auth=false)=>worker.fetch(new Request('https://example.com'+path,{method,headers:{...(auth?{'oai-authenticated-user-id':'trusted-site-user','oai-authenticated-user-email':'owner@host.test'}:{}),'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})}),env)
   try{
-    const home=await call('/');assert.equal(home.status,200);assert.match(await home.text(),/Ka Qaybgal/)
+    assert.equal((await call('/')).status,200)
+    const config=await (await call('/api/config')).json();assert.equal(config.demo,false);assert.equal(config.authMode,'chatgpt')
     assert.equal((await call('/api/admin/session')).status,401)
-    assert.equal((await call('/api/admin/seed','POST',{},true)).status,200)
-    assert.equal((await call('/api/admin/seed','POST',{},true)).status,200)
-    const events=await (await call('/api/events')).json();assert.equal(events.length,6)
-    assert.equal(events.reduce((n,e)=>n+e.confirmed,0),130)
-    const ticket=await (await call(`/api/events/${events[0].id}/registrations`,'POST',{name:'Guest',email:'test@example.com'})).json()
-    assert.equal(ticket.status,'confirmed');assert.equal('email' in ticket,false)
+    assert.equal((await call('/api/admin/session','GET',null,true)).status,200)
+    const crossSite=await worker.fetch(new Request('https://example.com/api/admin/events',{method:'POST',headers:{Origin:'https://untrusted.test','oai-authenticated-user-id':'trusted-site-user','oai-authenticated-user-email':'owner@host.test','Content-Type':'application/json'},body:JSON.stringify(input())}),env)
+    assert.equal(crossSite.status,403)
+    assert.equal((await call('/api/admin/seed','POST',{},true)).status,404)
+    const created=await call('/api/admin/events','POST',input(),true);assert.equal(created.status,201)
+    const event=await created.json()
+    const response=await call(`/api/events/${event.id}/registrations`,'POST',{name:'Attendee',email:'person@company.test'})
+    assert.equal(response.status,201)
+    const ticket=await response.json();assert.equal(ticket.status,'confirmed');assert.equal('email' in ticket,false)
     const qr=await call(`/api/tickets/${ticket.token}/qr.svg`);assert.equal(qr.status,200);assert.match(await qr.text(),/<svg/)
-    assert.equal((await call('/api/admin/check-in','POST',{code:ticket.token,eventId:events[0].id},true)).status,200)
-    assert.equal((await call('/api/admin/check-in','POST',{code:ticket.token,eventId:events[0].id},true)).status,409)
-    const csv=await call(`/api/admin/events/${events[0].id}/export.csv`,'GET',null,true);assert.equal(csv.status,200);assert.match(await csv.text(),/test@example.com/)
+    assert.equal((await call('/api/admin/check-in','POST',{code:ticket.token,eventId:event.id},true)).status,200)
+    assert.equal((await call('/api/admin/check-in','POST',{code:ticket.token,eventId:event.id},true)).status,409)
+    const csv=await call(`/api/admin/events/${event.id}/export.csv`,'GET',null,true);assert.equal(csv.status,200);assert.match(await csv.text(),/person@company.test/)
+  }finally{db.close()}
+})
+test('One-time cleanup removes only known sample events and preserves genuine events',async()=>{
+  const db=new Database(),store=new D1Store(db),env={DB:db,MAINTENANCE_TOKEN:'temporary-maintenance-test-only'}
+  try{
+    const ids=JSON.parse(readFileSync('worker/sample-event-ids.json','utf8'))
+    const sample=await store.createEvent(input()),real=await store.createEvent(input())
+    await db.prepare('UPDATE events SET id=? WHERE id=?').bind(ids[0],sample.id).run()
+    await store.register(ids[0],{name:'Sample',email:'sample@example.com'})
+    const realTicket=await store.register(real.id,{name:'Real attendee',email:'real@company.test'},false)
+    const call=token=>worker.fetch(new Request('https://example.com/api/internal/remove-samples',{method:'POST',headers:{Authorization:'Bearer '+token}}),env)
+    assert.equal((await call('wrong-token')).status,401)
+    const removed=await (await call(env.MAINTENANCE_TOKEN)).json()
+    assert.equal(removed.removedEvents,1);assert.equal(removed.removedRegistrations,1)
+    assert.equal((await store.ticket(realTicket.token)).status,'confirmed')
+    assert.equal((await store.listEvents()).length,1)
+    delete env.MAINTENANCE_TOKEN
+    assert.equal((await call('temporary-maintenance-test-only')).status,404)
   }finally{db.close()}
 })

@@ -131,23 +131,4 @@ export class EventStore {
     this.event(id)
     return (this.db.prepare('SELECT * FROM registrations WHERE event_id=? ORDER BY id DESC').all(id) as unknown as RegistrationRow[]).map(r => ({ id: r.id, token: r.token, name: r.name, email: r.email, status: r.status, checkedInAt: r.checked_in_at, createdAt: r.created_at }))
   }
-  seed() {
-    if ((this.db.prepare('SELECT COUNT(*) AS n FROM events').get() as { n: number }).n) return
-    const future = (days: number, hour: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d.toISOString() }
-    const examples: [string,string,Category,number,number,number,string,string,string][] = [
-      ['Naqshad ilaa badeecad','From design to product','technology',7,80,18,'Xarunta Hal-abuurka · Hargeisa','Ku biir aqoon-is-weydaarsi ku saabsan sida fikrad loogu beddelo badeecad dijitaal ah. La shaqee arday kale oo tijaabi hababka naqshadaynta iyo dhismaha.','A hands-on workshop on turning an idea into a digital product. Collaborate with other students and explore design and development.'],
-      ['Kulanka xirfadlayaasha','Meet the professionals','career',10,40,40,'Hoolka Kulamada · Hargeisa','Baro diyaarinta wareysiyada iyo dhisidda faylkaaga shaqo. Kuraasta tijaabadan way buuxaan; ku biir liiska sugitaanka si aad u tijaabiso nidaamka.','Explore interview preparation and building your portfolio. This demo event is full; join the waitlist to try the queue.'],
-      ['Maalinta hal-abuurka','Creative campus day','creative',14,60,11,'Aqalka Farshaxanka · Hargeisa','Maalin loo qoondeeyey fikrado cusub, naqshad, iyo bandhigyada ardayda. Soo bandhig fikirkaaga, hel jawaab-celin, oo samee xidhiidho cusub.','A day of new ideas, design, and student showcases. Share your ideas, get feedback, and make new connections.'],
-      ['Fursadaha ardayga','Student opportunities','career',18,50,21,'Hoolka Waxbarashada · Hargeisa','Ka wada hadal qorshaynta waxbarashada, raadinta tababarro, iyo u diyaargarowga shaqada. Kulanku waxa uu isku daraa wada hadal iyo hawlo kooxeed.','Discuss study planning, finding internships, and preparing for work through conversations and group activities.'],
-      ['Dhiska webka casriga ah','Build for the modern web','technology',22,35,9,'Shaybaadhka Dijitaalka · Hargeisa','Aqoon-is-weydaarsi ku saabsan interfaces la heli karo, APIs, iyo isku xidhka xogta. Soo qaado laptop oo diyaar u noqo inaad wax dhisto.','Explore accessible interfaces, APIs, and connecting data. Bring a laptop and be ready to build.'],
-      ['Isku xidhka bulshada','Community connections','community',25,100,31,'Beerta Kulanka · Hargeisa','Kulan furan oo ay ardaydu ku wadaagaan fikrado iyo fursado iskaashi. La kulan dad cusub oo wax ka baro hindiseyaasha bulshada.','An open meetup for students to exchange ideas, find collaborators, and learn about community initiatives.']
-    ]
-    this.transaction(() => {
-      for (const [title,titleEn,category,day,capacity,booked,venue,description,descriptionEn] of examples) {
-        const id = randomUUID()
-        this.db.prepare('INSERT INTO events VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(id,title,titleEn,description,descriptionEn,category,venue,future(day,14),120,capacity,'Kooxda ardayda',category)
-        for (let i=1;i<=booked;i++) this.db.prepare('INSERT INTO registrations(token,event_id,name,email,status,created_at) VALUES(?,?,?,?,?,?)').run(randomUUID(),id,`Arday ${i}`,`student${i}@example.com`,'confirmed',new Date().toISOString())
-      }
-    })
-  }
 }
