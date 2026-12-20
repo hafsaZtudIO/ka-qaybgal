@@ -1,5 +1,7 @@
 # Ka Qaybgal
 
+[**Open the live demo**](https://ka-qaybgal-hafsa.hafsa-2265.chatgpt.site) · Somali / English · Fictional demonstration data
+
 **Kulamo. Fursado. Bulsho.** — Events, opportunities, community.
 
 A Somali-first campus event platform by **Hafsa Saleban**. Students discover events, reserve a place, and receive a QR ticket. Organizers manage capacity, waitlists, attendance, and CSV exports in one workspace.
@@ -77,6 +79,21 @@ npm run build
 Tests cover capacity, FIFO promotion, duplicate email normalization, token renewal, capacity changes, invalid ticket states, input validation, HTTP registration, authorization, and QR generation. The GitHub Actions workflow runs checks on push and pull requests.
 
 ## Deployment
+
+### Hosted edition: Cloudflare Workers and D1
+
+The hosted edition preserves the React interface and runs the API in `worker/` against a persistent D1 database. It requires no Railway plan or local disk. Schema-only migrations are ordered in `drizzle/`; demonstration data is seeded separately through the authenticated demo-only seed route.
+
+```sh
+npm run build:site
+npm run test:worker
+```
+
+The build embeds the frontend assets in one Worker module at `dist/server/index.js`. The Sites manifest binds D1 as `DB`. Hosted mutations use atomic SQL statements and D1 batches; seat selection and insertion happen in one statement, while cancellation and FIFO promotion share a batch. The hosted API limits mutations to 60 requests per IP per hour. Sample names and `@example.com` addresses are required in demo mode.
+
+`worker/store.test.mjs` tests the production Worker bundle using real SQLite with a D1-compatible test adapter, including migrations, seeding, capacity, promotion, authorization, QR generation, and check-in. Hosted smoke checks also verify the real D1 service after deployment.
+
+### Self-hosted Node edition
 
 Use a **Node service with a persistent disk**, or the included Dockerfile. The backend cannot run on GitHub Pages.
 

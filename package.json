@@ -11,7 +11,9 @@
     "start": "node build/server/index.js",
     "test": "tsc -p tsconfig.server.json && node --test --test-isolation=none build/server/store.test.js",
     "check": "tsc -b && tsc -p tsconfig.server.json --noEmit",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "build:site": "vite build --configLoader native && node scripts/embed-assets.mjs && vite build --config vite.worker.config.ts --configLoader native",
+    "test:worker": "node --test --test-isolation=none worker/store.test.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

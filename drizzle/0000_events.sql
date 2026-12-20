@@ -1,0 +1,6 @@
+CREATE TABLE events (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, title_en TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL, description_en TEXT NOT NULL DEFAULT '', category TEXT NOT NULL,
+  venue TEXT NOT NULL, starts_at TEXT NOT NULL, duration INTEGER NOT NULL CHECK(duration BETWEEN 15 AND 1440),
+  capacity INTEGER NOT NULL CHECK(capacity BETWEEN 1 AND 10000), organizer TEXT NOT NULL, theme TEXT NOT NULL
+) STRICT;
