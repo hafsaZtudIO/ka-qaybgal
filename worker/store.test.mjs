@@ -86,21 +86,10 @@ test('Live Worker protects organizer access, accepts real addresses, and issues 
     const csv=await call(`/api/admin/events/${event.id}/export.csv`,'GET',null,true);assert.equal(csv.status,200);assert.match(await csv.text(),/person@company.test/)
   }finally{db.close()}
 })
-test('One-time cleanup removes only known sample events and preserves genuine events',async()=>{
-  const db=new Database(),store=new D1Store(db),env={DB:db,MAINTENANCE_TOKEN:'temporary-maintenance-test-only'}
-  try{
-    const ids=JSON.parse(readFileSync('worker/sample-event-ids.json','utf8'))
-    const sample=await store.createEvent(input()),real=await store.createEvent(input())
-    await db.prepare('UPDATE events SET id=? WHERE id=?').bind(ids[0],sample.id).run()
-    await store.register(ids[0],{name:'Sample',email:'sample@example.com'})
-    const realTicket=await store.register(real.id,{name:'Real attendee',email:'real@company.test'},false)
-    const call=token=>worker.fetch(new Request('https://example.com/api/internal/remove-samples',{method:'POST',headers:{Authorization:'Bearer '+token}}),env)
-    assert.equal((await call('wrong-token')).status,401)
-    const removed=await (await call(env.MAINTENANCE_TOKEN)).json()
-    assert.equal(removed.removedEvents,1);assert.equal(removed.removedRegistrations,1)
-    assert.equal((await store.ticket(realTicket.token)).status,'confirmed')
-    assert.equal((await store.listEvents()).length,1)
-    delete env.MAINTENANCE_TOKEN
-    assert.equal((await call('temporary-maintenance-test-only')).status,404)
-  }finally{db.close()}
+test('Retired sample seeding and maintenance endpoints remain unavailable',async()=>{
+ const db=new Database(),env={DB:db,OWNER_EMAIL:'owner@host.test',MAINTENANCE_TOKEN:'retired-token'}
+ try {
+  const request=new Request('https://example.com/api/internal/remove-samples',{method:'POST',headers:{Authorization:'Bearer retired-token'}})
+  assert.equal((await worker.fetch(request,env)).status,404)
+ } finally {db.close()}
 })

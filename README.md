@@ -50,7 +50,7 @@ npm run test:worker
 
 The hosted build embeds frontend assets in `dist/server/index.js`. `.openai/hosting.json` binds the persistent D1 database as `DB`. Sites applies the schema migrations during deployment. GitHub Actions runs the checks for both editions.
 
-Tests cover registration capacity under parallel requests, FIFO promotion, duplicate prevention, ticket renewal, repeated check-in, owner authorization, cross-site write rejection, QR generation, and preservation of genuine events during sample cleanup. Test fixtures exist only in isolated in-memory test databases.
+Tests cover registration capacity under parallel requests, FIFO promotion, duplicate prevention, ticket renewal, repeated check-in, owner authorization, cross-site write rejection, QR generation, and retired maintenance-route rejection. Test fixtures exist only in isolated in-memory test databases.
 
 ## Runtime configuration
 
@@ -58,9 +58,8 @@ Tests cover registration capacity under parallel requests, FIFO promotion, dupli
 | --- | --- |
 | `OWNER_EMAIL` | Private owner account allowed to manage events through ChatGPT sign-in |
 | `PUBLIC_URL` | Site origin encoded in QR tickets |
-| `MAINTENANCE_TOKEN` | Temporary one-time sample-removal authorization; unset after cleanup |
 
-The sample-removal handler only targets the six known sample event IDs from the original development version. It is unavailable when `MAINTENANCE_TOKEN` is unset. It does not remove genuine events. Demo seeding has been removed.
+The original sample events and registrations have been removed. Sample seeding and the one-time cleanup endpoint have both been removed from the application.
 
 ## Self-hosted Node edition
 
