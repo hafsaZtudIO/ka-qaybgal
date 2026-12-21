@@ -1,74 +1,89 @@
 # Ka Qaybgal
 
-[**Open Ka Qaybgal**](https://ka-qaybgal-hafsa.hafsa-2265.chatgpt.site)
+[**Open the portfolio demo**](https://hafsaztudio.github.io/ka-qaybgal/)
 
-A Somali-first event discovery and registration platform by **Hafsa Saleban**.
+A Somali-first campus event **demo** by **Hafsa Saleban**. Published on GitHub Pages with no hosting-account or ChatGPT sign-in required.
 
-## Real events, clear registration
+## Try the demo
 
-The public website lists online technology events checked against their organizers’ official pages. Listings link directly to official registration; Ka Qaybgal does not issue tickets or claim seat counts for third-party events.
+- Browse six fictional events in Somali or English.
+- Register with a fictional name and an **@example.com** address.
+- Open a QR ticket, copy its link, print it, or cancel it.
+- Join the full event’s waitlist and try automatic FIFO promotion.
+- Open Organizer with the public demo code **`kaqaybgal-demo`**.
+- Create sample events, change capacity, search attendees, export CSV, and check in tickets.
 
-The current Microsoft Reactor listings were checked on **20 December 2026**:
+All events, venues, and initial attendees are fictional. The demo banner remains visible. Do not enter real personal information; organizer access is intentionally shared for testing.
 
-- [Durable Execution for Any Agent on Microsoft Foundry](https://developer.microsoft.com/en-us/reactor/events/27780/) — 6 January 2027, 19:00–20:00 UTC.
-- [GitHub Copilot App Hands-On: Skills, Custom Agents, MCP, and Plugins](https://developer.microsoft.com/en-us/reactor/events/27813/) — 20 January 2027, 17:00–18:30 UTC.
+## Public browser demo
 
-Descriptions are short independent summaries. Schedules and registration availability may change; the organizer’s page is authoritative. Listings expire automatically after their scheduled end and are maintained in `src/onlineEvents.ts`; no automatic web scraping or scheduled refresh is configured.
+The GitHub Pages edition is an interactive, single-browser simulation. All sample events, registrations, and check-in changes are stored in each visitor’s localStorage. Different visitors do not share data. QR codes, event creation, capacity changes, waitlists, and CSV exports work within that browser. A copied ticket link cannot transfer its local record to another browser or device. No email is sent and no real admission is granted.
 
-## Access
+The Node/SQLite and Cloudflare/D1 backends remain in this repository for demonstrating the shared-server implementation. GitHub Pages does not run those servers or a database.
 
-Anyone can browse without signing in. External registrations happen on the organizer’s website, which controls its own requirements.
+Build the browser edition with `npm run build:demo`. For a project subpath, set `VITE_BASE_PATH=/ka-qaybgal/` before building. The Pages workflow handles that automatically.
 
-The hosted organizer workspace uses **Sign in with ChatGPT**, restricted server-side to Hafsa’s configured owner account. It uses the trusted identity headers supplied by Sites. There is no public organizer code or demo account. Owner identity is configured with the runtime secret `OWNER_EMAIL`.
-
-For events Hafsa actually creates and manages, attendees register without an account and receive a QR ticket. Internal registrations use persistent D1 storage, capacity limits, FIFO waitlists, cancellation, duplicate checks, organizer check-in, and CSV export. No fictional events or attendees are seeded.
-
-## Stack
-
-React, TypeScript, Vite, Cloudflare Workers, D1, QRCode, and Lucide. A self-hosted Express/Node SQLite backend is also included.
-
-```text
-src/onlineEvents.ts     Verified external event listings and official links
-src/                   Somali/English interface and browser ticket storage
-worker/index.mjs       Hosted routes and owner authorization
-worker/store.mjs       Atomic D1 registration and waitlist operations
-drizzle/               Ordered schema-only migrations
-server/                Self-hosted Node/Express edition
-```
-
-## Check and build
+## Run locally
 
 Requires Node.js 24.9+.
 
 ```sh
 npm ci
+cp .env.example .env
+npm run dev
+```
+
+On Windows, `Copy-Item .env.example .env` also works. Open http://127.0.0.1:5174. The API runs on port 3002. Demo mode starts automatically, using a separate `data/ka-qaybgal-demo.sqlite` file.
+
+To run one production server locally:
+
+```sh
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:3002 and set `PUBLIC_URL` to that address for correct QR links.
+
+## Check and build
+
+```sh
 npm run check
 npm test
-npm run build:site
+npm run build:cloudflare
 npm run test:worker
 ```
 
-The hosted build embeds frontend assets in `dist/server/index.js`. `.openai/hosting.json` binds the persistent D1 database as `DB`. Sites applies the schema migrations during deployment. GitHub Actions runs the checks for both editions.
+The tests cover capacity under parallel registration, waitlist promotion, duplicate registration, repeated check-in, QR generation, authorization, and sample initialization under simultaneous first visits. Tests use isolated in-memory databases.
 
-Tests cover registration capacity under parallel requests, FIFO promotion, duplicate prevention, ticket renewal, repeated check-in, owner authorization, cross-site write rejection, QR generation, and retired maintenance-route rejection. Test fixtures exist only in isolated in-memory test databases.
+## Direct Cloudflare hosting
 
-## Runtime configuration
+The deployment outputs static assets to `dist/client` and a small API Worker to `dist/server/index.js`. `wrangler.jsonc` binds a dedicated D1 database named `ka-qaybgal-demo` as `DB`, with `DEMO_MODE=true`. The frontend uses Cloudflare’s static asset service. No OpenAI hosting API or authentication service is used.
 
-| Variable | Hosted purpose |
-| --- | --- |
-| `OWNER_EMAIL` | Private owner account allowed to manage events through ChatGPT sign-in |
-| `PUBLIC_URL` | Site origin encoded in QR tickets |
+Use Cloudflare’s Workers Free plan; request, CPU, database, and storage quotas apply.
 
-The original sample events and registrations have been removed. Sample seeding and the one-time cleanup endpoint have both been removed from the application.
+1. Sign in with `npx wrangler@4.176.0 login`.
+2. Create a dedicated database: `npx wrangler@4.176.0 d1 create ka-qaybgal-demo`.
+3. Replace the database ID placeholder in `wrangler.jsonc` with the returned ID.
+4. Apply the schema: `npx wrangler@4.176.0 d1 migrations apply ka-qaybgal-demo --remote`.
+5. Build: `npm run build:cloudflare`.
+6. Deploy: `npx wrangler@4.176.0 deploy --no-bundle`.
 
-## Self-hosted Node edition
+On its first event-list request, the demo initializes six sample events and 130 fictional attendees atomically. Deterministic event IDs and unique event/email pairs prevent duplicate samples if first visits happen together. One event starts full. Initial dates are relative to setup time.
 
-Copy `.env.example` to `.env`, set a private random `ADMIN_TOKEN` of at least 32 characters, then run `npm run dev`. The frontend runs on port 5174 and the API on 3002. The self-hosted edition uses the private organizer code instead of Sites identity. It starts with an empty database.
+## Structure
 
-For production, run `npm run build` and `npm start`, configure `PUBLIC_URL`, and store `DATABASE_PATH` on persistent storage. The included Dockerfile supports Node hosting. The API cannot run on GitHub Pages.
+```text
+src/                 React interface and shared sample data
+worker/              Hosted API, D1 storage, sample initialization
+server/              Self-hosted Express and SQLite backend
+drizzle/             Ordered schema-only D1 migrations
+wrangler.jsonc       Direct Cloudflare deployment configuration
+```
 
-## Current scope
+Native registration and QR check-in work in the demo. Email delivery and payments are not implemented. In the browser demo, tickets and copied links work only in the browser where they were created. Waitlist promotions appear on refresh. Camera scanning is optional where supported, with manual code entry as a fallback.
 
-Native tickets are displayed in the browser and can be printed; email delivery and payments are not implemented. Keep ticket links private because they grant ticket access. Waitlist promotion is visible when a ticket is refreshed. Events display times in the viewer’s timezone. Listings from external organizers do not enter the local attendee database.
+## Live mode
+
+Use a separate empty database and set `DEMO_MODE=false` to disable demo seeding and fictional-email restrictions. Set a private random `ADMIN_TOKEN` of at least 32 characters. The public demo code is accepted only in demo mode. Existing sample records are not erased when changing modes, so never reuse the demo database for real attendees.
 
 Created by [Hafsa Saleban](https://github.com/hafsaZtudIO).

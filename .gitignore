@@ -32,3 +32,6 @@ dist-ssr
 .sites-build/
 .site-source/
 .wrangler/
+
+.dev.vars*
+!.dev.vars.example

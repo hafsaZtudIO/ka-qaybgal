@@ -65,14 +65,14 @@ test('D1 rejects duplicates, renews cancelled tokens, and prevents repeated or w
   }finally{db.close()}
 })
 test('Live Worker protects organizer access, accepts real addresses, and issues QR tickets',async()=>{
-  const db=new Database(),env={DB:db,OWNER_EMAIL:'owner@host.test',PUBLIC_URL:'https://example.com'}
-  const call=(path,method='GET',data,auth=false)=>worker.fetch(new Request('https://example.com'+path,{method,headers:{...(auth?{'oai-authenticated-user-id':'trusted-site-user','oai-authenticated-user-email':'owner@host.test'}:{}),'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})}),env)
+  const db=new Database(),env={DB:db,DEMO_MODE:'false',ADMIN_TOKEN:'private-test-organizer-code-with-at-least-32-characters',PUBLIC_URL:'https://example.com',ASSETS:{fetch:async()=>new Response('Ka Qaybgal')}}
+  const call=(path,method='GET',data,auth=false)=>worker.fetch(new Request('https://example.com'+path,{method,headers:{...(auth?{Authorization:'Bearer '+env.ADMIN_TOKEN}:{}),'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})}),env)
   try{
     assert.equal((await call('/')).status,200)
-    const config=await (await call('/api/config')).json();assert.equal(config.demo,false);assert.equal(config.authMode,'chatgpt')
+    const config=await (await call('/api/config')).json();assert.equal(config.demo,false);assert.equal(config.authMode,'code')
     assert.equal((await call('/api/admin/session')).status,401)
     assert.equal((await call('/api/admin/session','GET',null,true)).status,200)
-    const crossSite=await worker.fetch(new Request('https://example.com/api/admin/events',{method:'POST',headers:{Origin:'https://untrusted.test','oai-authenticated-user-id':'trusted-site-user','oai-authenticated-user-email':'owner@host.test','Content-Type':'application/json'},body:JSON.stringify(input())}),env)
+    const crossSite=await worker.fetch(new Request('https://example.com/api/admin/events',{method:'POST',headers:{Origin:'https://untrusted.test',Authorization:'Bearer '+env.ADMIN_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(input())}),env)
     assert.equal(crossSite.status,403)
     assert.equal((await call('/api/admin/seed','POST',{},true)).status,404)
     const created=await call('/api/admin/events','POST',input(),true);assert.equal(created.status,201)
@@ -91,5 +91,32 @@ test('Retired sample seeding and maintenance endpoints remain unavailable',async
  try {
   const request=new Request('https://example.com/api/internal/remove-samples',{method:'POST',headers:{Authorization:'Bearer retired-token'}})
   assert.equal((await worker.fetch(request,env)).status,404)
+ } finally {db.close()}
+})
+
+test('Demo initializes sample data once, restricts real addresses, and supports organizer and waitlist flows',async()=>{
+ const db=new Database(),env={DB:db,DEMO_MODE:'true'}
+ const call=(path,method='GET',data,admin=false)=>worker.fetch(new Request('https://example.com'+path,{method,headers:{'Content-Type':'application/json',...(admin?{Authorization:'Bearer kaqaybgal-demo'}:{})},...(data?{body:JSON.stringify(data)}:{})}),env)
+ try {
+  const initial=await Promise.all([call('/api/events'),call('/api/events')])
+  assert.ok(initial.every(r=>r.status===200))
+  const events=await (await call('/api/events')).json()
+  assert.equal(events.length,6)
+  assert.equal(events.reduce((n,e)=>n+e.confirmed,0),130)
+  assert.ok(events.every(e=>e.registrationOpen))
+  assert.equal((await (await call('/api/config')).json()).demo,true)
+  assert.equal((await call('/api/admin/session','GET',null,true)).status,200)
+  assert.equal((await call('/api/admin/session')).status,401)
+  const available=events.find(e=>e.remaining>0),full=events.find(e=>e.remaining===0)
+  const rejected=await call(`/api/events/${available.id}/registrations`,'POST',{name:'Guest',email:'guest@company.test'})
+  assert.equal(rejected.status,400);assert.equal((await rejected.json()).code,'DEMO_EMAIL')
+  const registered=await call(`/api/events/${available.id}/registrations`,'POST',{name:'Demo guest',email:'guest@example.com'})
+  assert.equal(registered.status,201)
+  const ticket=await registered.json();assert.equal(ticket.status,'confirmed')
+  assert.equal((await call(`/api/tickets/${ticket.token}/qr.svg`)).status,200)
+  const waiting=await (await call(`/api/events/${full.id}/registrations`,'POST',{name:'Waiting guest',email:'waiting@example.com'})).json()
+  assert.equal(waiting.status,'waitlisted');assert.equal(waiting.position,1)
+  assert.equal((await call(`/api/admin/events/${full.id}/capacity`,'PATCH',{capacity:full.capacity+1},true)).status,200)
+  assert.equal((await (await call(`/api/tickets/${waiting.token}`)).json()).status,'confirmed')
  } finally {db.close()}
 })

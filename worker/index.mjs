@@ -1,8 +1,9 @@
+import { seedDemo } from './demo.mjs'
 import QRCode from 'qrcode/lib/browser.js'
 
 import { AppError, D1Store, text } from './store.mjs'
 
-import assets from '../.sites-build/assets.mjs'
+
 
 
 
@@ -31,6 +32,13 @@ const tokenFrom=value=>{
 
 }
 
+async function authorize(request,secret,db) {
+  const supplied=request.headers.get('Authorization')?.replace(/^Bearer /,'')||''
+  const digest=async value=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))
+  const a=await digest(supplied),b=await digest(secret)
+  let different=0;for(let i=0;i<a.length;i++) different|=a[i]^b[i]
+  if(!secret || different) { await throttle(request,db);throw new AppError(401,'UNAUTHORIZED','Koodhka maamulka sax ma aha.') }
+}
 async function body(request) {
 
   if (Number(request.headers.get('Content-Length'))>12288) throw new AppError(400,'VALIDATION','Xogtu way badan tahay.')
@@ -91,14 +99,8 @@ async function route(request,env) {
 
     if(method!=='GET' && method!=='HEAD') return new Response('Method not allowed',{status:405})
 
-    const asset=assets[path] || (path==='/' || !path.split('/').pop().includes('.') ? assets['/index.html'] : null)
-
-    if(!asset) return new Response('Not found',{status:404})
-
-    const bytes=Uint8Array.from(atob(asset.data),c=>c.charCodeAt(0))
-
-    return new Response(method==='HEAD'?null:bytes,{headers:{'Content-Type':asset.type,'Cache-Control':path.startsWith('/assets/')?'public, max-age=31536000, immutable':'no-cache'}})
-
+    if (env.ASSETS) return env.ASSETS.fetch(request)
+    return new Response('Not found',{status:404})
   }
 
   if(method==='GET' && path==='/api/health') return json({status:'ok',name:'ka-qaybgal',database:'d1'})
@@ -107,21 +109,25 @@ async function route(request,env) {
     if((origin && origin!==url.origin) || request.headers.get('Sec-Fetch-Site')==='cross-site') throw new AppError(403,'FORBIDDEN','Codsigan lama oggola.')
   }
 
-  const demo=false
+  const demo=env.DEMO_MODE!=='false'
 
-  const owner=request.headers.get('oai-authenticated-user-id') && request.headers.get('oai-authenticated-user-email')?.toLowerCase()===env.OWNER_EMAIL?.toLowerCase()
+  const secret=demo ? 'kaqaybgal-demo' : typeof env.ADMIN_TOKEN==='string' && env.ADMIN_TOKEN.length>=32 ? env.ADMIN_TOKEN : ''
 
   if(!env.DB) throw new Error('Database binding unavailable')
 
   const store=new D1Store(env.DB)
 
-  if(path.startsWith('/api/admin/') && !owner) throw new AppError(401,'UNAUTHORIZED','Gal akoonka qabanqaabiyaha.')
+  if(path.startsWith('/api/admin/')) await authorize(request,secret,env.DB)
 
   if(!['GET','HEAD'].includes(method)) await throttle(request,env.DB)
 
-  if(method==='GET' && path==='/api/config') return json({demo,adminConfigured:!!env.OWNER_EMAIL,authMode:'chatgpt'})
+  if(method==='GET' && path==='/api/config') return json({demo,adminConfigured:!!secret,authMode:'code'})
 
-  if(method==='GET' && path==='/api/events') return json(await store.listEvents())
+  if(method==='GET' && path==='/api/events') {
+    let events=await store.listEvents()
+    if(demo && !events.length) { await seedDemo(env.DB); events=await store.listEvents() }
+    return json(events)
+  }
 
   let match
 
